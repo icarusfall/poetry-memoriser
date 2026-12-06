@@ -21,6 +21,7 @@ const cancelAddBtn = document.getElementById("cancel-add-btn");
 const titleInput = document.getElementById("poem-title-input");
 const authorInput = document.getElementById("poem-author-input");
 const urlInput = document.getElementById("poem-url-input");
+const textInput = document.getElementById("poem-text-input");
 const fetchBtn = document.getElementById("fetch-btn");
 const fetchStatus = document.getElementById("fetch-status");
 const poemList = document.getElementById("poem-list");
@@ -137,17 +138,55 @@ cancelAddBtn.addEventListener("click", () => {
   addPoemForm.reset();
 });
 
+function addPoem(poem) {
+  const poems = getPoems();
+  poems.push({
+    id: generateId(),
+    title: poem.title,
+    author: poem.author,
+    lines: poem.lines,
+    sessions: [],
+  });
+  savePoems(poems);
+
+  addPoemForm.reset();
+  addPoemForm.classList.add("hidden");
+  addPoemBtn.classList.remove("hidden");
+  fetchStatus.classList.add("hidden");
+  renderPoemList();
+}
+
 addPoemForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = titleInput.value.trim();
   const author = authorInput.value.trim();
   const url = urlInput.value.trim();
+  const pastedText = textInput.value;
 
-  if (!title && !url) {
-    fetchStatus.textContent = "Enter a poem title or paste a URL";
+  const showError = (msg) => {
+    fetchStatus.textContent = msg;
     fetchStatus.className = "error";
     fetchStatus.classList.remove("hidden");
+  };
+
+  if (pastedText.trim()) {
+    if (!title) return showError("Enter a title for the pasted poem");
+    const lines = [];
+    for (const raw of pastedText.split(/\r\n|\r|\n/)) {
+      const line = raw.trimEnd();
+      if (line.trim() === "") {
+        if (lines.length > 0 && lines[lines.length - 1] !== "") lines.push("");
+      } else {
+        lines.push(line);
+      }
+    }
+    if (lines[lines.length - 1] === "") lines.pop();
+    addPoem({ title, author: author || "Unknown", lines });
     return;
+  }
+
+  if (!title && !url) {
+    return showError("Enter a poem title, paste the poem, or paste a link");
   }
 
   fetchBtn.disabled = true;
@@ -167,23 +206,7 @@ addPoemForm.addEventListener("submit", async (e) => {
       throw new Error(err.error || "Failed to fetch poem");
     }
 
-    const poem = await res.json();
-
-    const poems = getPoems();
-    poems.push({
-      id: generateId(),
-      title: poem.title,
-      author: poem.author,
-      lines: poem.lines,
-      sessions: [],
-    });
-    savePoems(poems);
-
-    addPoemForm.reset();
-    addPoemForm.classList.add("hidden");
-    addPoemBtn.classList.remove("hidden");
-    fetchStatus.classList.add("hidden");
-    renderPoemList();
+    addPoem(await res.json());
   } catch (err) {
     fetchStatus.textContent = err.message;
     fetchStatus.className = "error";

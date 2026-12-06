@@ -18,11 +18,13 @@
         <button id="add-poem-btn" class="btn btn-primary">+ Add Poem</button>
 
         <form id="add-poem-form" class="hidden">
-          <p class="form-hint">Search by title works best for older, public domain poems. For newer or copyrighted poems, paste a direct link from AllPoetry. (Poetry Foundation links won't work — their site blocks automated access.)</p>
+          <p class="form-hint">Search by title finds classic public domain poems. For anything else, paste the poem text below (copy it from any website).</p>
           <input type="text" id="poem-title-input" placeholder="Poem title (e.g. Ozymandias)">
           <input type="text" id="poem-author-input" placeholder="Author (optional)">
+          <div class="form-divider">or paste the poem</div>
+          <textarea id="poem-text-input" rows="8" placeholder="Paste the poem text here (enter a title above). Leave a blank line between stanzas."></textarea>
           <div class="form-divider">or paste a link</div>
-          <input type="url" id="poem-url-input" placeholder="AllPoetry URL (e.g. allpoetry.com/poem/...)">
+          <input type="url" id="poem-url-input" placeholder="Link to a page with the poem (some sites block this)">
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="fetch-btn">Fetch Poem</button>
             <button type="button" class="btn btn-secondary" id="cancel-add-btn">Cancel</button>

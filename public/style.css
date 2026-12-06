@@ -106,7 +106,8 @@ h2 {
   line-height: 1.4;
 }
 
-#add-poem-form input {
+#add-poem-form input,
+#add-poem-form textarea {
   width: 100%;
   padding: 12px;
   margin-bottom: 10px;
@@ -117,10 +118,16 @@ h2 {
   min-height: 48px;
 }
 
-#add-poem-form input:focus {
+#add-poem-form input:focus,
+#add-poem-form textarea:focus {
   outline: none;
   border-color: #4a6fa5;
   box-shadow: 0 0 0 2px rgba(74, 111, 165, 0.2);
+}
+
+#add-poem-form textarea {
+  resize: vertical;
+  line-height: 1.4;
 }
 
 .form-divider {

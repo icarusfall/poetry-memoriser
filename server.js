@@ -14,39 +14,49 @@ const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
 
-// Fetch poem by title: search for the AllPoetry URL, then scrape it
-async function fetchPoemByTitle(title, authorHint) {
-  const searchResponse = await client.messages.create({
-    model: "claude-haiku-4-5-20251001",
-    max_tokens: 1024,
-    system:
-      "You are a search assistant. Find the AllPoetry.com URL for a given poem. Output ONLY the URL, nothing else. If you cannot find it, output NOTFOUND.",
-    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }],
-    messages: [
-      {
-        role: "user",
-        content: `Find the allpoetry.com URL for the poem "${title}"${authorHint}. Output only the URL.`,
-      },
-    ],
-  });
+// Fetch poem by title from PoetryDB (free public-domain poetry API, no key needed)
+async function fetchPoemByTitle(title, author) {
+  const enc = encodeURIComponent;
+  const endpoint = author
+    ? `https://poetrydb.org/title,author/${enc(title)};${enc(author)}`
+    : `https://poetrydb.org/title/${enc(title)}`;
 
-  const responseText = searchResponse.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  console.log("Search response:", responseText.slice(0, 500));
-
-  // Extract URL from response
-  const urlMatch = responseText.match(/https?:\/\/allpoetry\.com\/poem\/[^\s)"\]]+/);
-  if (!urlMatch) {
+  const res = await fetch(endpoint);
+  if (!res.ok) {
+    throw new Error(`Poem search failed (HTTP ${res.status}). Try pasting the poem text instead.`);
+  }
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0) {
     throw new Error(
-      `Could not find "${title}" on AllPoetry. Try pasting a direct URL instead.`
+      `Couldn't find "${title}"${author ? ` by ${author}` : ""}. The search only covers classic public domain poems — try pasting the poem text instead.`
     );
   }
 
-  console.log("Found AllPoetry URL:", urlMatch[0]);
-  return fetchPoemByUrl(urlMatch[0]);
+  // Prefer an exact title match, otherwise the first result
+  const wanted = title.toLowerCase();
+  const match = data.find((p) => p.title.toLowerCase() === wanted) || data[0];
+  console.log("PoetryDB match:", match.title, "/", match.author);
+  return { title: match.title, author: match.author, lines: cleanLines(match.lines) };
+}
+
+// Collapse runs of blank lines into single stanza breaks and trim the ends
+function cleanLines(lines) {
+  const cleaned = [];
+  let lastWasEmpty = false;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (line.trim() === "") {
+      if (!lastWasEmpty && cleaned.length > 0) {
+        cleaned.push("");
+        lastWasEmpty = true;
+      }
+    } else {
+      cleaned.push(line);
+      lastWasEmpty = false;
+    }
+  }
+  if (cleaned.length > 0 && cleaned[cleaned.length - 1] === "") cleaned.pop();
+  return cleaned;
 }
 
 // Fetch poem from a URL by scraping the page directly
@@ -60,8 +70,13 @@ async function fetchPoemByUrl(url) {
   const res = await fetch(url, {
     headers: { "User-Agent": BROWSER_UA },
   });
+  if (res.status === 403 || res.status === 429 || res.status === 503) {
+    throw new Error(
+      "That site blocks automated access, so the poem can't be fetched from the link. Try searching by title, or paste the poem text instead."
+    );
+  }
   if (!res.ok) {
-    throw new Error(`Failed to fetch URL: ${res.status}`);
+    throw new Error(`Failed to fetch URL (HTTP ${res.status}). Try pasting the poem text instead.`);
   }
   const html = await res.text();
   const $ = cheerio.load(html);
@@ -100,23 +115,7 @@ async function fetchPoemByUrl(url) {
     );
   }
 
-  // Clean up lines: collapse runs of empty strings into single stanza breaks
-  const cleaned = [];
-  let lastWasEmpty = false;
-  for (const line of lines) {
-    if (line === "") {
-      if (!lastWasEmpty && cleaned.length > 0) {
-        cleaned.push("");
-        lastWasEmpty = true;
-      }
-    } else {
-      cleaned.push(line);
-      lastWasEmpty = false;
-    }
-  }
-  if (cleaned.length > 0 && cleaned[cleaned.length - 1] === "") {
-    cleaned.pop();
-  }
+  const cleaned = cleanLines(lines);
 
   if (cleaned.length === 0) {
     throw new Error("Could not extract poem lines from page");
@@ -166,9 +165,8 @@ app.post("/api/fetch-poem", async (req, res) => {
       console.log("Fetching poem from URL:", url);
       poem = await fetchPoemByUrl(url);
     } else {
-      const authorHint = author ? ` by ${author}` : "";
-      console.log("Searching for poem:", title, authorHint);
-      poem = await fetchPoemByTitle(title, authorHint);
+      console.log("Searching for poem:", title, author || "");
+      poem = await fetchPoemByTitle(title, author);
     }
 
     console.log("Parsed poem:", JSON.stringify(poem, null, 2));
